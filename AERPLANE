@@ -1,0 +1,781 @@
+
+import React, { useEffect, useRef, useState } from "react";
+
+export default function App() {
+  const [time, setTime] = useState(new Date());
+  const [soundOn, setSoundOn] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const audioRef = useRef(null);
+
+  // Live clock and date
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Fullscreen state
+  useEffect(() => {
+    const updateFullscreen = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    return () =>
+      document.removeEventListener("fullscreenchange", updateFullscreen);
+  }, []);
+
+  // Soft ocean ambience using Web Audio
+  const toggleSound = async () => {
+    if (soundOn) {
+      if (audioRef.current) {
+        await audioRef.current.close();
+        audioRef.current = null;
+      }
+      setSoundOn(false);
+      return;
+    }
+
+    try {
+      const AudioContext =
+        window.AudioContext || window.webkitAudioContext;
+      const audio = new AudioContext();
+
+      const buffer = audio.createBuffer(
+        1,
+        audio.sampleRate * 3,
+        audio.sampleRate
+      );
+
+      const data = buffer.getChannelData(0);
+
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.35;
+      }
+
+      const noise = audio.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+
+      const filter = audio.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 420;
+
+      const volume = audio.createGain();
+      volume.gain.value = 0.075;
+
+      const slowWave = audio.createOscillator();
+      const waveGain = audio.createGain();
+
+      slowWave.frequency.value = 0.12;
+      waveGain.gain.value = 0.025;
+
+      slowWave.connect(waveGain);
+      waveGain.connect(volume.gain);
+
+      noise.connect(filter);
+      filter.connect(volume);
+      volume.connect(audio.destination);
+
+      noise.start();
+      slowWave.start();
+
+      audioRef.current = audio;
+      setSoundOn(true);
+    } catch (error) {
+      console.log("Audio could not be started:", error);
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (error) {
+      console.log("Fullscreen is not available:", error);
+    }
+  };
+
+  const formattedTime = time.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const formattedDate = time.toLocaleDateString("en-IN", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <main className="screen">
+      <div className="scene">
+        <svg
+          className="landscape"
+          viewBox="0 0 1600 900"
+          preserveAspectRatio="xMidYMid slice"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            {/* Sunset sky */}
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#101c35" />
+              <stop offset="35%" stopColor="#39405a" />
+              <stop offset="65%" stopColor="#b56a55" />
+              <stop offset="100%" stopColor="#f3a66c" />
+            </linearGradient>
+
+            <linearGradient id="horizon" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffb879" stopOpacity=".8" />
+              <stop offset="100%" stopColor="#e47d5b" stopOpacity="0" />
+            </linearGradient>
+
+            <radialGradient id="sunGlow">
+              <stop offset="0%" stopColor="#ffd8a0" stopOpacity=".95" />
+              <stop offset="35%" stopColor="#ffb46e" stopOpacity=".4" />
+              <stop offset="100%" stopColor="#ff9b65" stopOpacity="0" />
+            </radialGradient>
+
+            <linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#263d50" />
+              <stop offset="30%" stopColor="#142c40" />
+              <stop offset="70%" stopColor="#081c2d" />
+              <stop offset="100%" stopColor="#030e1a" />
+            </linearGradient>
+
+            <linearGradient id="reflection" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffc18a" stopOpacity=".65" />
+              <stop offset="100%" stopColor="#e88a61" stopOpacity="0" />
+            </linearGradient>
+
+            <linearGradient id="cloudShade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f4c5ae" stopOpacity=".85" />
+              <stop offset="45%" stopColor="#8b7e83" stopOpacity=".65" />
+              <stop offset="100%" stopColor="#30394c" stopOpacity=".9" />
+            </linearGradient>
+
+            <linearGradient id="planeShade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f8f8f5" />
+              <stop offset="100%" stopColor="#8797a6" />
+            </linearGradient>
+
+            <filter id="blur">
+              <feGaussianBlur stdDeviation="35" />
+            </filter>
+
+            <filter id="softBlur">
+              <feGaussianBlur stdDeviation="8" />
+            </filter>
+
+            <filter id="reflectionBlur">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
+
+            <clipPath id="oceanClip">
+              <rect x="0" y="520" width="1600" height="380" />
+            </clipPath>
+          </defs>
+
+          {/* Sky */}
+          <rect width="1600" height="900" fill="url(#sky)" />
+
+          {/* Distant sunset glow */}
+          <ellipse
+            cx="1110"
+            cy="470"
+            rx="430"
+            ry="180"
+            fill="url(#sunGlow)"
+            filter="url(#blur)"
+          />
+
+          <circle cx="1110" cy="455" r="115" fill="url(#sunGlow)" />
+          <circle cx="1110" cy="455" r="48" fill="#ffd2a0" opacity=".85" />
+
+          {/* Horizon light */}
+          <rect
+            x="0"
+            y="470"
+            width="1600"
+            height="100"
+            fill="url(#horizon)"
+          />
+
+          {/* Distant cloud layers */}
+          <g className="cloud cloud-back">
+            <path
+              d="M-150 235 C-110 190 -60 190 -25 214
+              C15 155 105 158 140 205
+              C185 175 255 190 275 229
+              C330 213 385 245 395 270
+              L-150 290Z"
+              fill="#344056"
+              opacity=".68"
+            />
+          </g>
+
+          <g className="cloud cloud-one">
+            <path
+              d="M-180 320 C-140 270 -90 275 -50 295
+              C-5 240 75 245 110 290
+              C160 260 225 275 250 315
+              C310 295 375 330 390 360
+              L-180 375Z"
+              fill="url(#cloudShade)"
+              opacity=".75"
+            />
+          </g>
+
+          <g className="cloud cloud-two">
+            <path
+              d="M950 190 C985 145 1045 145 1080 180
+              C1115 125 1205 130 1240 175
+              C1295 145 1360 165 1380 210
+              C1445 185 1510 220 1540 250
+              L950 275Z"
+              fill="url(#cloudShade)"
+              opacity=".68"
+            />
+          </g>
+
+          <g className="cloud cloud-three">
+            <path
+              d="M1250 330 C1290 290 1340 300 1370 325
+              C1410 275 1490 285 1520 325
+              C1570 300 1625 325 1650 355
+              L1250 385Z"
+              fill="#c28f85"
+              opacity=".38"
+            />
+          </g>
+
+          <g className="cloud cloud-four">
+            <path
+              d="M400 140 C430 110 475 115 500 140
+              C535 95 600 100 625 140
+              C670 115 725 130 740 165
+              L400 190Z"
+              fill="#7c7885"
+              opacity=".42"
+            />
+          </g>
+
+          {/* Birds in the distance */}
+          <g className="birds birds-one">
+            <path d="M0 0 Q12 -13 24 0 Q36 -13 48 0" />
+            <path d="M65 25 Q77 12 89 25 Q101 12 113 25" />
+            <path d="M130 -5 Q142 -18 154 -5 Q166 -18 178 -5" />
+          </g>
+
+          <g className="birds birds-two">
+            <path d="M0 0 Q10 -12 20 0 Q30 -12 40 0" />
+            <path d="M55 18 Q65 6 75 18 Q85 6 95 18" />
+            <path d="M110 -8 Q120 -20 130 -8 Q140 -20 150 -8" />
+          </g>
+
+          <g className="birds birds-three">
+            <path d="M0 0 Q8 -10 16 0 Q24 -10 32 0" />
+            <path d="M42 15 Q50 5 58 15 Q66 5 74 15" />
+          </g>
+
+          {/* Passenger airplane */}
+          <g className="airplane">
+            <g transform="scale(1.1)">
+              {/* Main aircraft silhouette */}
+              <path
+                d="M0 50
+                C35 43 105 40 170 43
+                L220 47
+                L248 39
+                L260 42
+                L242 51
+                L220 55
+                C160 59 65 61 0 55Z"
+                fill="url(#planeShade)"
+              />
+
+              {/* Main wing */}
+              <path
+                d="M115 48 L160 -12 L177 -15
+                L153 49 L165 62 L145 60Z"
+                fill="#b5c0c9"
+              />
+
+              {/* Rear wing */}
+              <path
+                d="M30 49 L58 20 L69 19
+                L57 51 L66 57 L47 57Z"
+                fill="#a9b7c2"
+              />
+
+              {/* Tail fin */}
+              <path
+                d="M20 48 L-2 12 L8 13 L39 48Z"
+                fill="#d7dce0"
+              />
+
+              {/* Cockpit windows */}
+              <path
+                d="M229 45 L241 45 L249 48 L230 49Z"
+                fill="#263746"
+              />
+
+              {/* Cabin windows */}
+              {Array.from({ length: 10 }).map((_, i) => (
+                <circle
+                  key={i}
+                  cx={70 + i * 12}
+                  cy="49"
+                  r="1.4"
+                  fill="#526b7c"
+                />
+              ))}
+
+              {/* Engine */}
+              <path
+                d="M135 52 C139 47 151 47 157 51
+                L153 59 L137 59Z"
+                fill="#657b8a"
+              />
+            </g>
+          </g>
+
+          {/* Ocean */}
+          <rect x="0" y="520" width="1600" height="380" fill="url(#ocean)" />
+
+          {/* Horizon line */}
+          <path
+            d="M0 521 Q400 516 800 522 T1600 520"
+            stroke="#e9a17d"
+            strokeWidth="2"
+            opacity=".55"
+            fill="none"
+          />
+
+          {/* Sunset reflection */}
+          <g clipPath="url(#oceanClip)">
+            <path
+              d="M1010 520 L1220 520 L1380 900 L850 900Z"
+              fill="url(#reflection)"
+              opacity=".34"
+              filter="url(#reflectionBlur)"
+            />
+
+            {Array.from({ length: 24 }).map((_, i) => (
+              <line
+                key={i}
+                x1={950 - i * 11}
+                y1={545 + i * 13}
+                x2={1240 + i * 10}
+                y2={545 + i * 13}
+                stroke="#ffbb89"
+                strokeWidth={i % 3 === 0 ? 3 : 1.5}
+                opacity={0.28 - i * 0.007}
+                className="reflection-line"
+              />
+            ))}
+          </g>
+
+          {/* Ocean wave layers */}
+          <g clipPath="url(#oceanClip)">
+            <g className="wave wave-one">
+              <path
+                d="M-100 565 Q100 540 300 565 T700 565 T1100 565 T1500 565 T1900 565"
+                fill="none"
+                stroke="#8ca4b2"
+                strokeWidth="3"
+                opacity=".45"
+              />
+              <path
+                d="M-100 590 Q100 568 300 590 T700 590 T1100 590 T1500 590 T1900 590"
+                fill="none"
+                stroke="#6d899a"
+                strokeWidth="2"
+                opacity=".5"
+              />
+            </g>
+
+            <g className="wave wave-two">
+              <path
+                d="M-100 635 Q100 610 300 635 T700 635 T1100 635 T1500 635 T1900 635"
+                fill="none"
+                stroke="#829baa"
+                strokeWidth="2"
+                opacity=".4"
+              />
+              <path
+                d="M-100 675 Q100 652 300 675 T700 675 T1100 675 T1500 675 T1900 675"
+                fill="none"
+                stroke="#527184"
+                strokeWidth="3"
+                opacity=".4"
+              />
+            </g>
+
+            <g className="wave wave-three">
+              <path
+                d="M-100 725 Q100 705 300 725 T700 725 T1100 725 T1500 725 T1900 725"
+                fill="none"
+                stroke="#6b8798"
+                strokeWidth="2"
+                opacity=".4"
+              />
+              <path
+                d="M-100 790 Q100 770 300 790 T700 790 T1100 790 T1500 790 T1900 790"
+                fill="none"
+                stroke="#456477"
+                strokeWidth="2"
+                opacity=".45"
+              />
+            </g>
+
+            <g className="wave wave-four">
+              <path
+                d="M-100 850 Q100 830 300 850 T700 850 T1100 850 T1500 850 T1900 850"
+                fill="none"
+                stroke="#4a687b"
+                strokeWidth="2"
+                opacity=".45"
+              />
+            </g>
+
+            {/* Small moving ocean highlights */}
+            {Array.from({ length: 35 }).map((_, i) => (
+              <path
+                key={i}
+                d={`M${(i * 137) % 1600} ${570 + ((i * 47) % 300)}
+                q 20 -4 40 0`}
+                stroke="#b5c7d0"
+                strokeWidth="2"
+                opacity=".23"
+                fill="none"
+                className="water-shimmer"
+                style={{ animationDelay: `${(i % 8) * -0.7}s` }}
+              />
+            ))}
+          </g>
+        </svg>
+      </div>
+
+      {/* Minimal clock and date */}
+      <div className="clock">
+        <div className="time">{formattedTime}</div>
+        <div className="date">{formattedDate}</div>
+      </div>
+
+      {/* Minimal controls */}
+      <div className="controls">
+        <button
+          onClick={toggleSound}
+          title={soundOn ? "Turn sound off" : "Turn sound on"}
+          aria-label={soundOn ? "Turn sound off" : "Turn sound on"}
+        >
+          {soundOn ? "♫" : "♪"}
+        </button>
+
+        <button
+          onClick={toggleFullscreen}
+          title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+        >
+          {isFullscreen ? "⛶" : "⛶"}
+        </button>
+      </div>
+
+      <style>{`
+        * {
+          box-sizing: border-box;
+        }
+
+        html, body, #root {
+          margin: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          background: #071522;
+        }
+
+        .screen {
+          position: relative;
+          width: 100%;
+          height: 100vh;
+          height: 100dvh;
+          overflow: hidden;
+          background: #071522;
+          font-family: "Segoe UI", Arial, sans-serif;
+        }
+
+        .scene {
+          position: absolute;
+          inset: 0;
+          overflow: hidden;
+        }
+
+        .landscape {
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+
+        /* Airplane movement */
+        .airplane {
+          transform-box: view-box;
+          animation: planeFlight 34s linear infinite;
+          transform-origin: center;
+          filter: drop-shadow(0 8px 9px rgba(0,0,0,.25));
+        }
+
+        @keyframes planeFlight {
+          0% {
+            transform: translate(-330px, 315px) scale(.82);
+          }
+          20% {
+            transform: translate(100px, 300px) scale(.9);
+          }
+          50% {
+            transform: translate(780px, 275px) scale(1);
+          }
+          80% {
+            transform: translate(1400px, 250px) scale(1.08);
+          }
+          100% {
+            transform: translate(1950px, 230px) scale(1.12);
+          }
+        }
+
+        /* Cloud movement */
+        .cloud {
+          transform-box: fill-box;
+          transform-origin: center;
+          will-change: transform;
+        }
+
+        .cloud-back {
+          animation: cloudDrift 105s linear infinite;
+        }
+
+        .cloud-one {
+          animation: cloudDrift 78s linear infinite;
+        }
+
+        .cloud-two {
+          animation: cloudDriftReverse 115s linear infinite;
+        }
+
+        .cloud-three {
+          animation: cloudDrift 90s linear infinite;
+        }
+
+        .cloud-four {
+          animation: cloudDriftReverse 130s linear infinite;
+        }
+
+        @keyframes cloudDrift {
+          from { transform: translateX(-180px); }
+          to { transform: translateX(1750px); }
+        }
+
+        @keyframes cloudDriftReverse {
+          from { transform: translateX(180px); }
+          to { transform: translateX(-1750px); }
+        }
+
+        /* Bird flocks */
+        .birds {
+          fill: none;
+          stroke: #202b3a;
+          stroke-width: 3;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+          opacity: .85;
+        }
+
+        .birds-one {
+          animation: birdsFly 48s linear infinite;
+        }
+
+        .birds-two {
+          animation: birdsFlyTwo 58s linear infinite;
+          opacity: .7;
+        }
+
+        .birds-three {
+          animation: birdsFlyThree 42s linear infinite;
+          opacity: .65;
+        }
+
+        @keyframes birdsFly {
+          from { transform: translate(-180px, 390px) scale(1.1); }
+          to { transform: translate(1750px, 300px) scale(1.1); }
+        }
+
+        @keyframes birdsFlyTwo {
+          from { transform: translate(1700px, 250px) scale(.75); }
+          to { transform: translate(-200px, 200px) scale(.75); }
+        }
+
+        @keyframes birdsFlyThree {
+          from { transform: translate(-150px, 450px) scale(.6); }
+          to { transform: translate(1700px, 380px) scale(.6); }
+        }
+
+        /* Ocean waves */
+        .wave {
+          animation: waveMove 9s ease-in-out infinite alternate;
+          transform-box: fill-box;
+          transform-origin: center;
+        }
+
+        .wave-two {
+          animation-duration: 12s;
+          animation-delay: -3s;
+        }
+
+        .wave-three {
+          animation-duration: 15s;
+          animation-delay: -5s;
+        }
+
+        .wave-four {
+          animation-duration: 18s;
+          animation-delay: -7s;
+        }
+
+        @keyframes waveMove {
+          from {
+            transform: translateX(-35px) translateY(0);
+          }
+          to {
+            transform: translateX(35px) translateY(7px);
+          }
+        }
+
+        .reflection-line {
+          animation: reflectionPulse 5s ease-in-out infinite alternate;
+        }
+
+        @keyframes reflectionPulse {
+          from { opacity: .08; }
+          to { opacity: .38; }
+        }
+
+        .water-shimmer {
+          animation: shimmer 4s ease-in-out infinite alternate;
+        }
+
+        @keyframes shimmer {
+          from {
+            opacity: .08;
+            transform: translateX(-10px);
+          }
+          to {
+            opacity: .4;
+            transform: translateX(15px);
+          }
+        }
+
+        /* Clock */
+        .clock {
+          position: absolute;
+          top: 34px;
+          right: 48px;
+          color: rgba(255,255,255,.95);
+          text-align: right;
+          z-index: 5;
+          text-shadow: 0 2px 15px rgba(0,0,0,.35);
+          pointer-events: none;
+        }
+
+        .time {
+          font-size: clamp(24px, 3vw, 39px);
+          font-weight: 300;
+          letter-spacing: 2px;
+          line-height: 1.2;
+        }
+
+        .date {
+          margin-top: 6px;
+          font-size: clamp(10px, 1vw, 13px);
+          font-weight: 400;
+          letter-spacing: 1.4px;
+          color: rgba(255,255,255,.78);
+        }
+
+        /* Small controls appear when needed */
+        .controls {
+          position: absolute;
+          bottom: 25px;
+          right: 28px;
+          display: flex;
+          gap: 10px;
+          opacity: .12;
+          transition: opacity .3s ease;
+          z-index: 10;
+        }
+
+        .controls:hover {
+          opacity: .9;
+        }
+
+        .controls button {
+          width: 38px;
+          height: 38px;
+          border: 1px solid rgba(255,255,255,.35);
+          border-radius: 50%;
+          background: rgba(5,17,29,.35);
+          color: white;
+          font-size: 20px;
+          cursor: pointer;
+          backdrop-filter: blur(10px);
+          transition: background .2s ease, transform .2s ease;
+        }
+
+        .controls button:hover {
+          background: rgba(255,255,255,.2);
+          transform: scale(1.08);
+        }
+
+        @media (max-width: 600px) {
+          .clock {
+            top: 22px;
+            right: 20px;
+          }
+
+          .time {
+            font-size: 25px;
+          }
+
+          .date {
+            font-size: 9px;
+            letter-spacing: .8px;
+          }
+
+          .controls {
+            bottom: 16px;
+            right: 16px;
+          }
+
+          .controls button {
+            width: 34px;
+            height: 34px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .cloud,
+          .airplane,
+          .birds,
+          .wave,
+          .reflection-line,
+          .water-shimmer {
+            animation-play-state: paused !important;
+          }
+        }
+      `}</style>
+    </main>
+  );
+}
